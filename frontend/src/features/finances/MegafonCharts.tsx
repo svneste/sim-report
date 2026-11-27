@@ -253,6 +253,7 @@ interface FlowPoint {
   added: number
   lostNeg: number
   lostAbs: number
+  lostRemoved: number
   net: number
 }
 
@@ -269,12 +270,13 @@ export function MegafonFlowChart({ rows }: { rows: MegafonReport['byPeriod'] }) 
       const added = r.added ?? 0
       const lost = r.lost ?? 0
       return {
-        label:   shortPeriod(r.period),
-        full:    fullPeriod(r.period),
+        label:       shortPeriod(r.period),
+        full:        fullPeriod(r.period),
         added,
-        lostNeg: -lost,
-        lostAbs: lost,
-        net:     added - lost,
+        lostNeg:     -lost,
+        lostAbs:     lost,
+        lostRemoved: r.lostRemoved ?? 0,
+        net:         added - lost,
       }
     }),
     [rows],
@@ -284,22 +286,23 @@ export function MegafonFlowChart({ rows }: { rows: MegafonReport['byPeriod'] }) 
   const colorGrid = isDark ? '#27272a' : '#f0f0f1'
 
   const totals = useMemo(() => {
-    const added = data.reduce((s, r) => s + r.added, 0)
-    const lost  = data.reduce((s, r) => s + r.lostAbs, 0)
-    return { added, lost, net: added - lost }
+    const added   = data.reduce((s, r) => s + r.added, 0)
+    const lost    = data.reduce((s, r) => s + r.lostAbs, 0)
+    const removed = data.reduce((s, r) => s + r.lostRemoved, 0)
+    return { added, lost, removed, net: added - lost }
   }, [data])
 
   if (data.length === 0) return null
 
   return (
     <ChartCard
-      title="Подключения и отключения номеров"
-      subtitle="Новые номера в отчёте и номера, пропавшие из него (перестали оплачиваться или удалены из выгрузки)"
+      title="Платящие номера: приход и отток"
+      subtitle="Номера, у которых впервые появились начисления, и те, у которых начисления прекратились (в т.ч. удалённые из выгрузки)"
       right={
         <div className="flex items-center gap-3 pt-1">
-          <LegendDot color={COLOR_ADDED} label="Подключено" />
-          <LegendDot color={COLOR_LOST}  label="Отвалилось" />
-          <LegendDot color={COLOR_NET}   label="Изменение" />
+          <LegendDot color={COLOR_ADDED} label="Начали платить" />
+          <LegendDot color={COLOR_LOST}  label="Перестали платить" />
+          <LegendDot color={COLOR_NET}   label="Изменение базы" />
         </div>
       }
     >
@@ -334,7 +337,7 @@ export function MegafonFlowChart({ rows }: { rows: MegafonReport['byPeriod'] }) 
             <Bar
               dataKey="added"
               stackId="flow"
-              name="Подключено"
+              name="Начали платить"
               fill={COLOR_ADDED}
               fillOpacity={isDark ? 0.8 : 0.9}
               radius={[3, 3, 0, 0]}
@@ -344,7 +347,7 @@ export function MegafonFlowChart({ rows }: { rows: MegafonReport['byPeriod'] }) 
             <Bar
               dataKey="lostNeg"
               stackId="flow"
-              name="Отвалилось"
+              name="Перестали платить"
               fill={COLOR_LOST}
               fillOpacity={isDark ? 0.75 : 0.85}
               radius={[0, 0, 3, 3]}
@@ -354,7 +357,7 @@ export function MegafonFlowChart({ rows }: { rows: MegafonReport['byPeriod'] }) 
             <Line
               type="monotone"
               dataKey="net"
-              name="Изменение"
+              name="Изменение базы"
               stroke={COLOR_NET}
               strokeWidth={2}
               strokeLinecap="round"
@@ -366,8 +369,9 @@ export function MegafonFlowChart({ rows }: { rows: MegafonReport['byPeriod'] }) 
         </ResponsiveContainer>
       </div>
       <div className="px-5 pb-4 -mt-1 flex flex-wrap items-center gap-x-4 gap-y-1 text-[11px] text-zinc-400 dark:text-zinc-500">
-        <span>За всё время: подключено <b className="font-semibold text-emerald-600 dark:text-emerald-400">+{totals.added.toLocaleString('ru-RU')}</b></span>
-        <span>отвалилось <b className="font-semibold text-red-500 dark:text-red-400">{'\u2212'}{totals.lost.toLocaleString('ru-RU')}</b></span>
+        <span>За всё время: начали платить <b className="font-semibold text-emerald-600 dark:text-emerald-400">+{totals.added.toLocaleString('ru-RU')}</b></span>
+        <span>перестали <b className="font-semibold text-red-500 dark:text-red-400">{'\u2212'}{totals.lost.toLocaleString('ru-RU')}</b>
+          <span className="text-zinc-400/70 dark:text-zinc-500/70"> (из них удалено из выгрузки {totals.removed.toLocaleString('ru-RU')})</span></span>
         <span>итог <b className="font-semibold text-zinc-500 dark:text-zinc-400">{totals.net >= 0 ? '+' : '\u2212'}{Math.abs(totals.net).toLocaleString('ru-RU')}</b></span>
       </div>
     </ChartCard>
@@ -398,8 +402,8 @@ function FlowTooltip({ active, payload, isDark }: {
         {row.full}
       </div>
       {[
-        { color: COLOR_ADDED, label: 'Подключено', value: `+${row.added.toLocaleString('ru-RU')}` },
-        { color: COLOR_LOST,  label: 'Отвалилось', value: `\u2212${row.lostAbs.toLocaleString('ru-RU')}` },
+        { color: COLOR_ADDED, label: 'Начали платить', value: `+${row.added.toLocaleString('ru-RU')}` },
+        { color: COLOR_LOST,  label: 'Перестали платить', value: `\u2212${row.lostAbs.toLocaleString('ru-RU')}` },
       ].map(it => (
         <div key={it.label} style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 4 }}>
           <span style={{ width: 8, height: 8, borderRadius: 99, background: it.color, flexShrink: 0 }} />
@@ -407,8 +411,14 @@ function FlowTooltip({ active, payload, isDark }: {
           <span style={{ color: isDark ? '#fafafa' : '#18181b', fontSize: 12.5, fontWeight: 600, fontVariantNumeric: 'tabular-nums' }}>{it.value}</span>
         </div>
       ))}
+      {row.lostRemoved > 0 && (
+        <div style={{ display: 'flex', gap: 8, marginTop: 2 }}>
+          <span style={{ color: isDark ? '#a1a1aa' : '#a1a1aa', fontSize: 10.5 }}>из них удалено из выгрузки</span>
+          <span style={{ marginLeft: 'auto', color: isDark ? '#a1a1aa' : '#71717a', fontSize: 10.5 }}>\u2212{row.lostRemoved.toLocaleString('ru-RU')}</span>
+        </div>
+      )}
       <div style={{ display: 'flex', gap: 8, marginTop: 6, paddingTop: 6, borderTop: `1px solid ${isDark ? '#27272a' : '#f4f4f5'}` }}>
-        <span style={{ color: isDark ? '#71717a' : '#a1a1aa', fontSize: 11 }}>Изменение</span>
+        <span style={{ color: isDark ? '#71717a' : '#a1a1aa', fontSize: 11 }}>Изменение базы</span>
         <span style={{ marginLeft: 'auto', color: row.net >= 0 ? '#10b981' : '#ef4444', fontSize: 11.5, fontWeight: 700 }}>
           {row.net >= 0 ? '+' : '\u2212'}{Math.abs(row.net).toLocaleString('ru-RU')}
         </span>

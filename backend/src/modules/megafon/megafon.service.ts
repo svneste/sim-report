@@ -301,13 +301,31 @@ export function parseSummary(buffer: Buffer): SummaryInfo {
  * внутри абонента не должна выглядеть как отключение.
  * Сравниваем только соседние загруженные периоды (дыр в периодах нет).
  */
-let flowCache: { at: number; data: Map<number, { added: number; lost: number }> } | null = null
+interface NumberFlow { added: number; lost: number; lostRemoved: number }
+
+let flowCache: { at: number; data: Map<number, NumberFlow> } | null = null
 const FLOW_TTL_MS = 5 * 60 * 1000
 
 /** Сброс кэша потока номеров — вызывается после загрузки/удаления отчёта. */
 function invalidateNumberFlow() { flowCache = null }
 
-async function getNumberFlow(): Promise<Map<number, { added: number; lost: number }>> {
+/**
+ * Помесячный поток ПЛАТЯЩИХ номеров по загруженным отчётам:
+ *   added       — номер впервые получил начисления в этом месяце
+ *                 (в предыдущем месяце начислений не было или номера не было);
+ *   lost        — номер платил в предыдущем месяце, а в этом начислений нет:
+ *                 либо строка осталась с нулём (перестал оплачивать),
+ *                 либо номер вообще исчез из выгрузки;
+ *   lostRemoved — из lost: номер полностью исчез из отчёта (удалён из выгрузки).
+ *
+ * Почему не «появление/исчезновение строки»: номер часто не пропадает из
+ * отчёта, а обнуляется — тогда простое сравнение наличия занижало отток
+ * (октябрь 2026: 137 исчезновений против 474 реально переставших платить).
+ *
+ * «Платит» = max(charges_month) > 0 по всем строкам номера за период
+ * (в выгрузке один номер идёт несколькими строками, начисления — в одной).
+ */
+async function getNumberFlow(): Promise<Map<number, NumberFlow>> {
   if (flowCache && Date.now() - flowCache.at < FLOW_TTL_MS) return flowCache.data
   const rows = await db.execute(sql`
     with rep as (
@@ -315,40 +333,56 @@ async function getNumberFlow(): Promise<Map<number, { added: number; lost: numbe
              right(regexp_replace(
                coalesce(nullif(phone_current, ''), nullif(phone_activation, ''), ''),
                '[^0-9]', '', 'g'
-             ), 10) as num
+             ), 10) as num,
+             coalesce(charges_month, 0) as ch
       from megafon_report_rows
     ),
-    nums as (select distinct period, num from rep where length(num) = 10),
-    periods as (select distinct period from nums),
+    agg as (
+      select period, num, max(ch) as ch
+      from rep
+      where length(num) = 10
+      group by 1, 2
+    ),
+    numbers as (select distinct period, num from agg),
+    billed as (select period, num from agg where ch > 0),
+    periods as (select distinct period from agg),
     pairs as (select period, lag(period) over (order by period) as prev from periods),
     added as (
-      select n.period, count(*)::int as cnt
-      from nums n
-      join pairs p on p.period = n.period
-      left join nums q on q.period = p.prev and q.num = n.num
+      select b.period, count(*)::int as cnt
+      from billed b
+      join pairs p on p.period = b.period
+      left join billed q on q.period = p.prev and q.num = b.num
       where p.prev is not null and q.num is null
-      group by n.period
+      group by b.period
     ),
     lost as (
-      select p.period, count(*)::int as cnt
-      from nums q
-      join pairs p on p.prev = q.period
-      left join nums n on n.period = p.period and n.num = q.num
-      where n.num is null
+      select p.period,
+             count(*)::int as cnt,
+             count(*) filter (where cur_all.num is null)::int as removed
+      from billed b
+      join pairs p on p.prev = b.period
+      left join billed  cur_billed on cur_billed.period = p.period and cur_billed.num = b.num
+      left join numbers cur_all    on cur_all.period    = p.period and cur_all.num    = b.num
+      where cur_billed.num is null
       group by p.period
     )
     select p.period,
            coalesce(a.cnt, 0)::int as added,
-           coalesce(l.cnt, 0)::int as lost
+           coalesce(l.cnt, 0)::int as lost,
+           coalesce(l.removed, 0)::int as lost_removed
     from periods p
     left join added a on a.period = p.period
     left join lost l on l.period = p.period
     order by p.period
   `)
 
-  const map = new Map<number, { added: number; lost: number }>()
-  for (const r of rows as unknown as Array<{ period: number; added: number; lost: number }>) {
-    map.set(Number(r.period), { added: Number(r.added), lost: Number(r.lost) })
+  const map = new Map<number, NumberFlow>()
+  for (const r of rows as unknown as Array<{ period: number; added: number; lost: number; lost_removed: number }>) {
+    map.set(Number(r.period), {
+      added:       Number(r.added),
+      lost:        Number(r.lost),
+      lostRemoved: Number(r.lost_removed),
+    })
   }
   flowCache = { at: Date.now(), data: map }
   return map
@@ -473,7 +507,7 @@ export const megafonService = {
     const rows = await db
       .select({
         period: megafonReportRows.period,
-        count: sql<number>`count(*)::int`,
+        count: sql<number>`count(distinct nullif(coalesce(nullif(${megafonReportRows.phoneCurrent}, ''), nullif(${megafonReportRows.phoneActivation}, '')), ''))::int`,
         contracts: sql<string>`string_agg(distinct ${megafonReportRows.contractId}, ', ')`,
       })
       .from(megafonReportRows)
@@ -487,11 +521,17 @@ export const megafonService = {
   async getReport(period?: number) {
     const where = period ? eq(megafonReportRows.period, period) : undefined
 
+    // Номер абонента: текущий, иначе номер на момент активации.
+    // Считаем УНИКАЛЬНЫЕ номера, а не строки: в выгрузке один и тот же номер
+    // встречается несколько раз (детализация по услугам/строкам с нулевыми
+    // начислениями), из-за чего count(*) завышал базу на ~35%.
+    const numberExpr = sql`nullif(coalesce(nullif(${megafonReportRows.phoneCurrent}, ''), nullif(${megafonReportRows.phoneActivation}, '')), '')`
+
     // Подсчёт подключений за период: registration_date попадает в месяц period
-    const activatedExpr = sql<number>`count(*) FILTER (WHERE
+    const activatedExpr = sql<number>`(count(distinct ${numberExpr}) FILTER (WHERE
       extract(year from ${megafonReportRows.registrationDate})::int * 100
       + extract(month from ${megafonReportRows.registrationDate})::int
-      = ${megafonReportRows.period})::int`
+      = ${megafonReportRows.period}))::int`
 
     // Если «Все периоды» — абонентов считаем только из последнего периода,
     // т.к. одни и те же номера повторяются каждый месяц.
@@ -506,8 +546,8 @@ export const megafonService = {
 
     // Выражение для абонентов: при «Все периоды» считаем только из последнего
     const subscribersExpr = latestPeriod
-      ? sql<number>`count(*) FILTER (WHERE ${megafonReportRows.period} = ${latestPeriod})::int`
-      : sql<number>`count(*)::int`
+      ? sql<number>`(count(distinct ${numberExpr}) FILTER (WHERE ${megafonReportRows.period} = ${latestPeriod}))::int`
+      : sql<number>`count(distinct ${numberExpr})::int`
 
     // По сегментам
     const bySegment = await db
@@ -542,7 +582,7 @@ export const megafonService = {
     const byPeriod = await db
       .select({
         period: megafonReportRows.period,
-        subscribers: sql<number>`count(*)::int`,
+        subscribers: sql<number>`count(distinct ${numberExpr})::int`,
         activated: activatedExpr,
         chargesMonth: sql<number>`coalesce(sum(${megafonReportRows.chargesMonth}), 0)::float8`,
         rewardMonth: sql<number>`coalesce(sum(${megafonReportRows.rewardMonth}), 0)::float8`,
@@ -566,8 +606,9 @@ export const megafonService = {
     const flow = await getNumberFlow()
     const byPeriodWithFlow = byPeriod.map(r => ({
       ...r,
-      added: flow.get(r.period)?.added ?? 0,
-      lost:  flow.get(r.period)?.lost ?? 0,
+      added:       flow.get(r.period)?.added ?? 0,
+      lost:        flow.get(r.period)?.lost ?? 0,
+      lostRemoved: flow.get(r.period)?.lostRemoved ?? 0,
     }))
 
     return {

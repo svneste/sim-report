@@ -240,13 +240,19 @@ export function FinancesMegafonPage() {
         <>
           {/* KPI */}
           <div className="grid grid-cols-2 sm:grid-cols-5 gap-3 mb-6">
-            <div className="rounded-xl border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-900 px-5 py-4 shadow-sm">
+            <div
+              className="rounded-xl border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-900 px-5 py-4 shadow-sm"
+              title="Уникальные номера (в выгрузке номер встречается несколько раз — строки с нулевыми начислениями)"
+            >
               <div className="text-[11px] font-medium text-zinc-400 dark:text-zinc-500 uppercase tracking-wide mb-2">Абонентов</div>
               <div className="text-xl font-bold text-zinc-900 dark:text-zinc-100">
                 {report.totals.subscribers.toLocaleString('ru-RU')}
               </div>
             </div>
-            <div className="rounded-xl border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-900 px-5 py-4 shadow-sm">
+            <div
+              className="rounded-xl border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-900 px-5 py-4 shadow-sm"
+              title="Уникальные номера, зарегистрированные в этом месяце (по дате регистрации номера)"
+            >
               <div className="text-[11px] font-medium text-zinc-400 dark:text-zinc-500 uppercase tracking-wide mb-2">Подключено</div>
               <div className="text-xl font-bold text-blue-600 dark:text-blue-400">
                 {report.totals.activated.toLocaleString('ru-RU')}
