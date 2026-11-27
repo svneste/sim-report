@@ -290,6 +290,70 @@ export function parseSummary(buffer: Buffer): SummaryInfo {
 
 // ===================== SERVICE =====================
 
+/**
+ * Помесячный «поток» номеров по загруженным отчётам:
+ *   added — номер впервые появился именно в этом отчёте;
+ *   lost  — номер был в предыдущем загруженном отчёте и пропал в этом
+ *           (перестал оплачиваться / удалён из выгрузки).
+ *
+ * Считаем по нормализованным 10-значным номерам (текущий → номер активации),
+ * потому что бизнес смотрит на номера, а не на subscriber_id: смена номера
+ * внутри абонента не должна выглядеть как отключение.
+ * Сравниваем только соседние загруженные периоды (дыр в периодах нет).
+ */
+let flowCache: { at: number; data: Map<number, { added: number; lost: number }> } | null = null
+const FLOW_TTL_MS = 5 * 60 * 1000
+
+/** Сброс кэша потока номеров — вызывается после загрузки/удаления отчёта. */
+function invalidateNumberFlow() { flowCache = null }
+
+async function getNumberFlow(): Promise<Map<number, { added: number; lost: number }>> {
+  if (flowCache && Date.now() - flowCache.at < FLOW_TTL_MS) return flowCache.data
+  const rows = await db.execute(sql`
+    with rep as (
+      select period,
+             right(regexp_replace(
+               coalesce(nullif(phone_current, ''), nullif(phone_activation, ''), ''),
+               '[^0-9]', '', 'g'
+             ), 10) as num
+      from megafon_report_rows
+    ),
+    nums as (select distinct period, num from rep where length(num) = 10),
+    periods as (select distinct period from nums),
+    pairs as (select period, lag(period) over (order by period) as prev from periods),
+    added as (
+      select n.period, count(*)::int as cnt
+      from nums n
+      join pairs p on p.period = n.period
+      left join nums q on q.period = p.prev and q.num = n.num
+      where p.prev is not null and q.num is null
+      group by n.period
+    ),
+    lost as (
+      select p.period, count(*)::int as cnt
+      from nums q
+      join pairs p on p.prev = q.period
+      left join nums n on n.period = p.period and n.num = q.num
+      where n.num is null
+      group by p.period
+    )
+    select p.period,
+           coalesce(a.cnt, 0)::int as added,
+           coalesce(l.cnt, 0)::int as lost
+    from periods p
+    left join added a on a.period = p.period
+    left join lost l on l.period = p.period
+    order by p.period
+  `)
+
+  const map = new Map<number, { added: number; lost: number }>()
+  for (const r of rows as unknown as Array<{ period: number; added: number; lost: number }>) {
+    map.set(Number(r.period), { added: Number(r.added), lost: Number(r.lost) })
+  }
+  flowCache = { at: Date.now(), data: map }
+  return map
+}
+
 export const megafonService = {
   /** Загружает xlsx-файл: парсит и сохраняет строки в БД. */
   async upload(buffer: Buffer, filename: string) {
@@ -342,6 +406,9 @@ export const megafonService = {
       )
       inserted += chunk.length
     }
+
+    // Данные периода изменились — поток номеров нужно пересчитать
+    invalidateNumberFlow()
 
     // Удаляем старую запись о файле (тот же период + контракт)
     if (contractId) {
@@ -396,6 +463,7 @@ export const megafonService = {
     // Удаляем запись о файле
     await db.delete(megafonUploads).where(eq(megafonUploads.id, uploadId))
 
+    invalidateNumberFlow()
     logger.info(`[megafon] deleted upload #${uploadId}: ${upload.filename}, period=${upload.period}`)
     return { deleted: true, filename: upload.filename, period: upload.period }
   },
@@ -494,11 +562,19 @@ export const megafonService = {
       .from(megafonReportRows)
       .where(where)
 
+    // Поток номеров по месяцам (появились / пропали) — для графика подключений-отключений
+    const flow = await getNumberFlow()
+    const byPeriodWithFlow = byPeriod.map(r => ({
+      ...r,
+      added: flow.get(r.period)?.added ?? 0,
+      lost:  flow.get(r.period)?.lost ?? 0,
+    }))
+
     return {
       totals: totals[0] ?? { subscribers: 0, activated: 0, chargesMonth: 0, rewardMonth: 0 },
       bySegment,
       byAgent,
-      byPeriod,
+      byPeriod: byPeriodWithFlow,
     }
   },
 

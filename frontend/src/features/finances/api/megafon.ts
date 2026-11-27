@@ -21,7 +21,17 @@ export interface MegafonReport {
   totals: { subscribers: number; activated: number; chargesMonth: number; rewardMonth: number }
   bySegment: Array<{ segment: string | null; subscribers: number; activated: number; chargesMonth: number; rewardMonth: number }>
   byAgent: Array<{ agent: string; subscribers: number; activated: number; chargesMonth: number; rewardMonth: number; rewardRates: string | null }>
-  byPeriod: Array<{ period: number; subscribers: number; activated: number; chargesMonth: number; rewardMonth: number }>
+  byPeriod: Array<{
+    period: number
+    subscribers: number
+    activated: number
+    chargesMonth: number
+    rewardMonth: number
+    /** Номер впервые появился в этом отчёте (нет в предыдущем загруженном) */
+    added?: number
+    /** Номер был в предыдущем отчёте и пропал в этом (отключился / удалён из выгрузки) */
+    lost?: number
+  }>
 }
 
 export async function uploadMegafonFile(file: File): Promise<UploadResult> {

@@ -10,6 +10,12 @@ import {
   type UploadResult,
   type UploadedFile,
 } from './api/megafon'
+import {
+  MegafonFlowChart,
+  MegafonDynamicsChart,
+  MegafonSegmentDonut,
+  MegafonAgentsChart,
+} from './MegafonCharts'
 
 const fmt = (kopecks: number) =>
   (kopecks / 100).toLocaleString('ru-RU', { maximumFractionDigits: 2 })
@@ -266,6 +272,26 @@ export function FinancesMegafonPage() {
                   : '—'}<span className="text-sm font-normal opacity-60"> %</span>
               </div>
             </div>
+          </div>
+
+          {/* Графики */}
+          <div className="mb-6">
+            <MegafonFlowChart rows={report.byPeriod} />
+          </div>
+
+          <div className="mb-6">
+            <MegafonDynamicsChart rows={report.byPeriod} />
+          </div>
+
+          <div className="grid grid-cols-1 xl:grid-cols-2 gap-4 mb-6">
+            <MegafonSegmentDonut
+              rows={report.bySegment}
+              periodLabel={selectedPeriod ? periodLabel(selectedPeriod) : 'Все периоды'}
+            />
+            <MegafonAgentsChart
+              rows={report.byAgent}
+              periodLabel={selectedPeriod ? periodLabel(selectedPeriod) : 'Все периоды'}
+            />
           </div>
 
           {/* По сегментам */}
