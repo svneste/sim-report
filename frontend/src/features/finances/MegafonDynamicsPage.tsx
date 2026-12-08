@@ -122,6 +122,9 @@ function ValueDeltaCell({ value, delta, hero, strong, note }: {
           {delta.pct != null && <span className="opacity-70">{' '}{fmtSignedPct(delta.pct)}</span>}
         </span>
       )}
+      {note && (
+        <span className="text-[10px] leading-tight whitespace-pre-line text-right text-zinc-400 dark:text-zinc-500">{note}</span>
+      )}
     </div>
   )
 }
@@ -267,7 +270,10 @@ export function MegafonDynamicsPage() {
         fullLabel: periodFullLabel(p),
         total: e.total,
       }
-      for (const k of contractKeys) row[`contract_${k.key}`] = e.contracts[k.key] ?? 0
+      for (const k of contractKeys) {
+        row[`contract_${k.key}`] = e.contracts[k.key] ?? 0
+        row[`accrued_${k.key}`] = e.accrued[k.key] ?? 0
+      }
       rows.push(row)
     }
     return rows
@@ -637,7 +643,7 @@ export function MegafonDynamicsPage() {
                           const payable = Number(row[`contract_${k.key}`] ?? 0)
                           const accrued = Number(row[`accrued_${k.key}`] ?? 0)
                           const note = k.key === '3' && accrued > payable + 0.5
-                            ? `начислено ${fmtRub(accrued)}${accrued < 5000 ? ` · не хватило ${fmtRub(5000 - accrued)}` : ''}`
+                            ? `начислено ${fmtRub(accrued)}${accrued < 5000 ? `\nне хватило ${fmtRub(5000 - accrued)}` : ''}`
                             : undefined
                           return (
                             <td key={k.key} className="border-l border-zinc-200 dark:border-zinc-800 px-4 text-right align-middle">
