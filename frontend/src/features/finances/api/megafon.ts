@@ -21,6 +21,13 @@ export interface MegafonReport {
   totals: { subscribers: number; activated: number; chargesMonth: number; rewardMonth: number }
   bySegment: Array<{ segment: string | null; subscribers: number; activated: number; chargesMonth: number; rewardMonth: number }>
   byAgent: Array<{ agent: string; subscribers: number; activated: number; chargesMonth: number; rewardMonth: number; rewardRates: string | null }>
+  byContract: Array<{
+    contractId: string
+    label: string
+    subscribers: number
+    chargesMonth: number
+    rewardMonth: number
+  }>
   byPeriod: Array<{
     period: number
     subscribers: number

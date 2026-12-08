@@ -29,6 +29,22 @@ interface ParsedRow {
   rewardMonth:      number | null
 }
 
+/** Договор 3 — отдельный формат отчёта, ведётся как третий договор. */
+const CONTRACT3_ID = '3'
+
+/** Ежемесячный минимум вознаграждения по договору 3: если сумма за месяц меньше,
+ *  вознаграждение не выплачивается (записываем 0). */
+const CONTRACT3_MIN_REWARD_KOP = 500_000 // 5 000 ₽
+
+/** Человекочитаемые названия договоров (для отчётов и «Динамики»). */
+export const CONTRACT_LABELS: Record<string, string> = {
+  '1': '1-01072015/АСМ',
+  '2': '1-01.05.2018/АС/B2B',
+  '3': 'Договор 3',
+}
+export const contractLabel = (cid: string | null | undefined): string =>
+  CONTRACT_LABELS[cid ?? ''] ?? (cid ? `Договор ${cid}` : 'Без договора')
+
 /** Относит строку к договору по «Имя схемы» (поле внутри файла):
  *    схема содержит «Унификация»/«B2B» → договор «1» (1-01072015/АСМ);
  *    прочее (B2X, Фикс, …)            → договор «2» (1-01.05.2018/АС/B2B).
@@ -171,9 +187,7 @@ function buildColumnMap(header: unknown[]): ColMap {
  * Чтобы динамика и KPI были сопоставимы, всё приводится к базе «без НДС»:
  * если заголовок денежной колонки содержит «с НДС», суммы делятся на 1.2.
  */
-export function parseXlsx(buffer: Buffer, filename: string): ParsedRow[] {
-  const wb = XLSX.read(buffer, { type: 'buffer', cellDates: true })
-
+function parseMegafonWorkbook(wb: XLSX.WorkBook, filename: string): ParsedRow[] {
   // Ищем лист «Детальный отчет по абонентам»
   const sheetName = wb.SheetNames.find(n => n.toLowerCase().includes('детальный'))
   if (!sheetName) {
@@ -265,6 +279,105 @@ export function parseXlsx(buffer: Buffer, filename: string): ParsedRow[] {
   logger.info(`[megafon] contract=${contractId} (схемы: д1=${votes1}, д2=${votes2}; по имени=${fileContract ?? '—'})`)
 
   return parsed
+}
+
+/**
+ * Договор 3 — отчёт другого формата: вознаграждение по клиентам.
+ * Колонки: «Отчётный период», «Наименование клиента», «ИНН клиента»,
+ * «Лицевой счёт на конец отчётного месяца», «Номер абонента»,
+ * «Процент вознаграждения», «Ставка НДС», «Сумма начислений по клиенту…»,
+ * «Сумма вознаграждения по клиенту…».
+ *
+ * Сегментов, точек продаж, дат активации и накопительных сумм в этом файле нет —
+ * для отчётов используем номер, клиента/ИНН, начисления и вознаграждение.
+ */
+function parseContract3Workbook(wb: XLSX.WorkBook): ParsedRow[] {
+  for (const sheetName of wb.SheetNames) {
+    const rows: unknown[][] = XLSX.utils.sheet_to_json(wb.Sheets[sheetName], { header: 1, defval: null, raw: true })
+    const headerIdx = rows.findIndex(r => Array.isArray(r) && r.some(c => normHeader(c).includes('отчетный период')))
+    if (headerIdx === -1) continue
+
+    const h = (rows[headerIdx] as unknown[]).map(normHeader)
+    const find = (...needles: string[]): number =>
+      h.findIndex(cell => cell && needles.every(n => cell.includes(n)))
+
+    const cPeriod  = find('отчетный период')
+    const cClient  = find('наименование клиента')
+    const cInn     = find('инн клиента')
+    const cNumber  = find('номер абонента')
+    const cRate    = find('процент вознаграждения')
+    const cCharges = find('сумма начислений')
+    const cReward  = find('сумма вознаграждения')
+
+    // Это не наш формат — ищем дальше
+    if (cPeriod === -1 || cNumber === -1 || cCharges === -1 || cReward === -1) continue
+
+    const parsed: ParsedRow[] = []
+    for (let i = headerIdx + 1; i < rows.length; i++) {
+      const r = rows[i]
+      if (!r || !Array.isArray(r)) continue
+
+      const period = Math.trunc(Number(r[cPeriod]))
+      if (!Number.isFinite(period) || period < 200000) continue
+
+      const digits = r[cNumber] == null ? '' : String(r[cNumber]).replace(/[^0-9]/g, '')
+      const number = digits.length === 11 && (digits[0] === '7' || digits[0] === '8') ? digits.slice(1) : digits
+      if (number.length !== 10) continue
+
+      const rateRaw = cRate === -1 ? null : Number(r[cRate])
+      const rewardRate = rateRaw == null || !Number.isFinite(rateRaw)
+        ? null
+        : Math.round(rateRaw <= 1 ? rateRaw * 100 : rateRaw)
+
+      const chargesMonth = rub2kop(r[cCharges])
+      const rewardMonth  = rub2kop(r[cReward])
+      const clientName = cClient === -1 || r[cClient] == null ? null : (String(r[cClient]).trim() || null)
+      const clientInn  = cInn    === -1 || r[cInn] == null    ? null : (String(r[cInn]).trim() || null)
+
+      parsed.push({
+        period,
+        agent: 'Договор 3',
+        contractId: CONTRACT3_ID,
+        clientName,
+        clientInn,
+        segment: null,
+        phoneActivation: number,
+        phoneCurrent: number,
+        subscriberId: number,
+        activationDate: null,
+        registrationDate: null,
+        tariffActivation: null,
+        tariffCurrent: null,
+        pointOfSale: null,
+        chargesTotal: chargesMonth,
+        chargesPrev: null,
+        chargesMonth,
+        rewardPrev: null,
+        rewardRate,
+        rewardMonth,
+      })
+    }
+
+    if (parsed.length > 0) {
+      logger.info(`[megafon] договор 3: лист «${sheetName}», строк ${parsed.length}`)
+      return parsed
+    }
+  }
+  return []
+}
+
+/** Автоопределение формата: «Детальный отчёт» МегаФона (договоры 1/2) или отчёт договора 3. */
+export function parseXlsx(buffer: Buffer, filename: string): ParsedRow[] {
+  const wb = XLSX.read(buffer, { type: 'buffer', cellDates: true })
+
+  if (wb.SheetNames.some(n => n.toLowerCase().includes('детальный'))) {
+    return parseMegafonWorkbook(wb, filename)
+  }
+
+  const contract3 = parseContract3Workbook(wb)
+  if (contract3.length > 0) return contract3
+
+  throw new Error(`Не удалось распознать формат файла. Листы: ${wb.SheetNames.join(', ')}`)
 }
 
 // ===================== SUMMARY FROM FIRST SHEET =====================
@@ -400,6 +513,19 @@ export const megafonService = {
 
     const period = rows[0].period
     const contractId = rows[0].contractId
+
+    // Договор 3: вознаграждение выплачивается только если за месяц его сумма >= 5 000 ₽.
+    // Иначе за этот месяц пишем 0 (начисления при этом сохраняются).
+    if (contractId === CONTRACT3_ID) {
+      const monthReward = rows.reduce((sum, r) => sum + (r.rewardMonth ?? 0), 0)
+      if (monthReward < CONTRACT3_MIN_REWARD_KOP) {
+        for (const r of rows) r.rewardMonth = 0
+        logger.info(
+          `[megafon] договор 3, период ${period}: вознаграждение ${(monthReward / 100).toFixed(2)} ₽ ` +
+          `< ${(CONTRACT3_MIN_REWARD_KOP / 100).toFixed(0)} ₽ — к выплате 0`
+        )
+      }
+    }
 
     // Удаляем старые данные за этот период + контракт (перезагрузка)
     if (contractId) {
@@ -591,6 +717,27 @@ export const megafonService = {
       .groupBy(megafonReportRows.period)
       .orderBy(megafonReportRows.period)
 
+    // По договорам (1 — АСМ, 2 — B2B, 3 — отдельный договор)
+    const byContractRaw = await db
+      .select({
+        contractId: megafonReportRows.contractId,
+        subscribers: subscribersExpr,
+        chargesMonth: sql<number>`coalesce(sum(${megafonReportRows.chargesMonth}), 0)::float8`,
+        rewardMonth: sql<number>`coalesce(sum(${megafonReportRows.rewardMonth}), 0)::float8`,
+      })
+      .from(megafonReportRows)
+      .where(where)
+      .groupBy(megafonReportRows.contractId)
+      .orderBy(megafonReportRows.contractId)
+
+    const byContract = byContractRaw.map(r => ({
+      contractId: r.contractId ?? 'unknown',
+      label: contractLabel(r.contractId),
+      subscribers: Number(r.subscribers),
+      chargesMonth: Number(r.chargesMonth),
+      rewardMonth: Number(r.rewardMonth),
+    }))
+
     // Итого
     const totals = await db
       .select({
@@ -615,6 +762,7 @@ export const megafonService = {
       totals: totals[0] ?? { subscribers: 0, activated: 0, chargesMonth: 0, rewardMonth: 0 },
       bySegment,
       byAgent,
+      byContract,
       byPeriod: byPeriodWithFlow,
     }
   },
@@ -635,11 +783,7 @@ export const megafonService = {
    */
   async getDynamics() {
     // Название договора по contractId
-    const LABELS: Record<string, string> = {
-      '1': '1-01072015/АСМ',
-      '2': '1-01.05.2018/АС/B2B',
-    }
-    const labelFor = (cid: string) => LABELS[cid] ?? `Договор ${cid}`
+    const labelFor = (cid: string) => contractLabel(cid)
 
     // 1. Сырые данные по периоду + contractId
     const rawRows = await db

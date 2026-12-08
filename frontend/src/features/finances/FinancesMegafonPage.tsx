@@ -280,6 +280,103 @@ export function FinancesMegafonPage() {
             </div>
           </div>
 
+          {/* По договорам */}
+          {report.byContract && report.byContract.length > 0 && (
+            <div className="mb-6">
+              <div className="flex items-baseline justify-between gap-3 mb-3 flex-wrap">
+                <h2 className="text-base font-semibold">По договорам</h2>
+                <span className="text-[11px] text-zinc-400 dark:text-zinc-500">
+                  Договор 3: вознаграждение выплачивается, если за месяц его сумма ≥ 5 000 ₽
+                </span>
+              </div>
+              <div className="border border-zinc-200 dark:border-zinc-800 rounded-xl overflow-hidden bg-white dark:bg-zinc-900 shadow-sm">
+                <div className="overflow-x-auto">
+                  <table className="border-collapse w-full">
+                    <thead>
+                      <tr>
+                        <th className="sticky left-0 z-20 bg-zinc-50 dark:bg-zinc-900 border-b border-r border-zinc-200 dark:border-zinc-800 px-4 text-left text-xs font-medium text-zinc-500 dark:text-zinc-400 h-10">
+                          Договор
+                        </th>
+                        <th className="border-b border-l border-zinc-200 dark:border-zinc-800 bg-zinc-50 dark:bg-zinc-900 px-4 text-right text-xs font-medium text-zinc-500 dark:text-zinc-400 h-10 w-32">
+                          Абонентов
+                        </th>
+                        <th className="border-b border-l border-zinc-200 dark:border-zinc-800 bg-zinc-50 dark:bg-zinc-900 px-4 text-right text-xs font-medium text-zinc-500 dark:text-zinc-400 h-10 w-40">
+                          Начисления
+                        </th>
+                        <th className="border-b border-l border-zinc-200 dark:border-zinc-800 bg-zinc-50 dark:bg-zinc-900 px-4 text-right text-xs font-medium text-zinc-500 dark:text-zinc-400 h-10 w-40">
+                          Вознаграждение
+                        </th>
+                        <th className="border-b border-l border-zinc-200 dark:border-zinc-800 bg-zinc-50 dark:bg-zinc-900 px-4 text-right text-xs font-medium text-zinc-500 dark:text-zinc-400 h-10 w-28">
+                          Ставка
+                        </th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {report.byContract.map(c => {
+                        const rate = c.chargesMonth > 0 ? (c.rewardMonth / c.chargesMonth) * 100 : null
+                        return (
+                          <tr key={c.contractId} className="border-b border-zinc-200 dark:border-zinc-800 hover:bg-zinc-50 dark:hover:bg-zinc-800/40 group">
+                            <td className="sticky left-0 z-10 bg-white dark:bg-zinc-900 group-hover:bg-zinc-50 dark:group-hover:bg-zinc-800/40 border-r border-zinc-200 dark:border-zinc-800 px-4">
+                              <div className="h-[36px] flex items-center gap-2 text-[13px] text-zinc-900 dark:text-zinc-100">
+                                {c.label}
+                                {c.contractId === '3' && (
+                                  <span className="text-[10px] px-1.5 py-0.5 rounded bg-zinc-100 dark:bg-zinc-800 text-zinc-400 dark:text-zinc-500">новый</span>
+                                )}
+                              </div>
+                            </td>
+                            <td className="border-l border-zinc-200 dark:border-zinc-800 px-4 text-right">
+                              <div className="h-[36px] flex items-center justify-end text-[12px] font-semibold text-zinc-700 dark:text-zinc-300">
+                                {c.subscribers.toLocaleString('ru-RU')}
+                              </div>
+                            </td>
+                            <td className="border-l border-zinc-200 dark:border-zinc-800 px-4 text-right">
+                              <div className="h-[36px] flex items-center justify-end text-[12px] font-semibold text-zinc-700 dark:text-zinc-300">
+                                {fmt(c.chargesMonth)}
+                              </div>
+                            </td>
+                            <td className="border-l border-zinc-200 dark:border-zinc-800 px-4 text-right">
+                              <div className="h-[36px] flex items-center justify-end text-[12px] font-semibold text-emerald-700 dark:text-emerald-300">
+                                {fmt(c.rewardMonth)}
+                              </div>
+                            </td>
+                            <td className="border-l border-zinc-200 dark:border-zinc-800 px-4 text-right">
+                              <div className="h-[36px] flex items-center justify-end text-[12px] font-medium text-zinc-500 dark:text-zinc-400">
+                                {rate != null ? `${rate.toLocaleString('ru-RU', { maximumFractionDigits: 1 })}%` : '—'}
+                              </div>
+                            </td>
+                          </tr>
+                        )
+                      })}
+                      <tr className="border-t-2 border-zinc-200 dark:border-zinc-800 bg-zinc-50 dark:bg-zinc-900/80">
+                        <td className="sticky left-0 z-10 bg-zinc-50 dark:bg-zinc-900/80 border-r border-zinc-200 dark:border-zinc-800 px-4">
+                          <div className="h-[36px] flex items-center text-[12px] font-semibold text-zinc-500 dark:text-zinc-400">Итого</div>
+                        </td>
+                        <td className="border-l border-zinc-200 dark:border-zinc-800 px-4 text-right">
+                          <div className="h-[36px] flex items-center justify-end text-[12px] font-bold text-zinc-900 dark:text-zinc-100">
+                            {report.byContract.reduce((s2, c) => s2 + c.subscribers, 0).toLocaleString('ru-RU')}
+                          </div>
+                        </td>
+                        <td className="border-l border-zinc-200 dark:border-zinc-800 px-4 text-right">
+                          <div className="h-[36px] flex items-center justify-end text-[12px] font-bold text-zinc-900 dark:text-zinc-100">
+                            {fmt(report.byContract.reduce((s2, c) => s2 + c.chargesMonth, 0))}
+                          </div>
+                        </td>
+                        <td className="border-l border-zinc-200 dark:border-zinc-800 px-4 text-right">
+                          <div className="h-[36px] flex items-center justify-end text-[12px] font-bold text-emerald-600 dark:text-emerald-400">
+                            {fmt(report.byContract.reduce((s2, c) => s2 + c.rewardMonth, 0))}
+                          </div>
+                        </td>
+                        <td className="border-l border-zinc-200 dark:border-zinc-800 px-4 text-right">
+                          <div className="h-[36px]" />
+                        </td>
+                      </tr>
+                    </tbody>
+                  </table>
+                </div>
+              </div>
+            </div>
+          )}
+
           {/* Графики */}
           <div className="mb-6">
             <MegafonFlowChart rows={report.byPeriod} />
