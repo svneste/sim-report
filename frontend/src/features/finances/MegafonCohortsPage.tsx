@@ -269,11 +269,33 @@ export function MegafonCohortsPage() {
                     <td className="sticky left-0 z-10 bg-zinc-100/80 dark:bg-zinc-800/60 border-r border-zinc-200 dark:border-zinc-800 px-3 h-11 font-bold text-zinc-700 dark:text-zinc-200">
                       Итого по всем компаниям
                     </td>
-                    {periods.map((p) => (
-                      <td key={p} className="border-l border-zinc-200 dark:border-zinc-800 px-3 text-right tabular-nums font-semibold text-zinc-700 dark:text-zinc-200 whitespace-nowrap">
-                        {colTotals[p] ? fmtRub(colTotals[p]) : <span className="text-zinc-300 dark:text-zinc-700">—</span>}
-                      </td>
-                    ))}
+                    {periods.map((p, i) => {
+                      const cur = colTotals[p] ?? 0
+                      const prevPeriod = i > 0 ? periods[i - 1] : null
+                      const prev = prevPeriod != null ? (colTotals[prevPeriod] ?? 0) : null
+                      const abs = prev != null ? cur - prev : null
+                      const pct = prev != null && prev !== 0 ? ((cur - prev) / prev) * 100 : null
+                      return (
+                        <td key={p} className="border-l border-zinc-200 dark:border-zinc-800 px-3 text-right tabular-nums whitespace-nowrap">
+                          <div className="min-h-[36px] flex flex-col items-end justify-center gap-0.5">
+                            <span className="font-semibold text-zinc-700 dark:text-zinc-200">
+                              {cur ? fmtRub(cur) : <span className="text-zinc-300 dark:text-zinc-700">—</span>}
+                            </span>
+                            {abs != null && abs !== 0 ? (
+                              <span
+                                title={`к предыдущему месяцу: ${abs > 0 ? '+' : '−'}${fmtRub(Math.abs(abs))}${pct != null ? ` (${abs > 0 ? '+' : '−'}${Math.abs(pct).toLocaleString('ru-RU', { maximumFractionDigits: 1 })}%)` : ''}`}
+                                className={`text-[10px] leading-tight font-medium ${abs > 0 ? 'text-emerald-600 dark:text-emerald-400' : 'text-red-500 dark:text-red-400'}`}
+                              >
+                                {abs > 0 ? '+' : '−'}{fmtRub(Math.abs(abs))}
+                                {pct != null && <span className="opacity-70">{' '}{abs > 0 ? '+' : '−'}{Math.abs(pct).toLocaleString('ru-RU', { maximumFractionDigits: 1 })}%</span>}
+                              </span>
+                            ) : abs != null ? (
+                              <span className="text-[10px] leading-tight text-zinc-300 dark:text-zinc-600">0 ₽</span>
+                            ) : null}
+                          </div>
+                        </td>
+                      )
+                    })}
                     <td className="border-l-2 border-zinc-200 dark:border-zinc-800 px-3 text-right tabular-nums font-bold text-emerald-600 dark:text-emerald-400 whitespace-nowrap">
                       {fmtRub(grandTotal)}
                     </td>
