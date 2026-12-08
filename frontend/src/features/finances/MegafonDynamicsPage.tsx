@@ -135,7 +135,7 @@ export function MegafonDynamicsPage() {
   // Скрытые серии (клик по легенде)
   const [hidden, setHidden] = useState<Set<string>>(() => new Set())
   // Сортировка таблицы: 'desc' — сначала новые, 'asc' — сначала старые
-  const [tableSort, setTableSort] = useState<'asc' | 'desc'>('asc')
+  const [tableSort, setTableSort] = useState<'asc' | 'desc'>('desc')
   // Окно графика: 'rolling' — скользящие 12 мес (по умолчанию), либо год (число)
   const [view, setView] = useState<ViewMode>('rolling')
   const toggleSeries = useCallback((id: string) => {
