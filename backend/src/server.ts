@@ -13,6 +13,7 @@ import { paymentsRoutes } from './modules/payments/payments.routes.js'
 import { megafonRoutes } from './modules/megafon/megafon.routes.js'
 import { yandexRoutes } from './modules/yandex/yandex.routes.js'
 import { megafonRewardsRoutes } from './modules/megafon-rewards/rewards.routes.js'
+import { getInnDealMap } from './modules/megafon-rewards/rewards.service.js'
 import multipart from '@fastify/multipart'
 import { bitrix24AuthHook } from './modules/bitrix24-auth/b24-auth.hook.js'
 import { sql } from 'drizzle-orm'
@@ -94,6 +95,8 @@ app.listen({ port: config.PORT, host: config.HOST })
   .then(() => {
     logger.info(`backend listening on http://${config.HOST}:${config.PORT}`)
     startSyncCron()
+    // Прогреваем карту «ИНН → сделка» для отчёта «Компании по месяцам» (в фоне)
+    void getInnDealMap().catch(e => logger.warn(`inn→deal warm failed: ${e}`))
   })
   .catch((err) => {
     logger.error('failed to start', err)

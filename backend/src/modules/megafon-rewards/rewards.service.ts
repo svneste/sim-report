@@ -463,6 +463,55 @@ const rewardOf = (chargesKop: number, ratePct: number) => Math.round(chargesKop 
 
 export type CheckReason = 'no_inn' | 'not_found' | 'zero'
 
+
+// ───────────────────────── ИНН → сделка (для отчётов) ─────────────────────────
+
+export interface InnDeal { id: number; name: string | null }
+
+let innDealCache: { at: number; map: Map<string, InnDeal> } | null = null
+let innDealInflight: Promise<Map<string, InnDeal>> | null = null
+const INN_DEAL_TTL = 30 * 60_000
+
+/**
+ * Карта «ИНН клиента → последняя успешная сделка amoCRM» (по воронке корп. клиентов).
+ * Используется в отчёте «Компании по месяцам», чтобы привязать компанию к сделке.
+ * Тяжёлая (выкачка сделок + компаний), поэтому кэшируется на 30 минут.
+ */
+export async function getInnDealMap(): Promise<Map<string, InnDeal>> {
+  if (innDealCache && Date.now() - innDealCache.at < INN_DEAL_TTL) return innDealCache.map
+  if (innDealInflight) return innDealInflight
+
+  innDealInflight = (async () => {
+    const setup = await getSetup()
+    const raws = await getRawDeals(setup)
+    const idx = await megafonIndex()
+    const picked = new Map<string, { deal: InnDeal; created: number }>()
+    for (const d of raws) {
+      const { inn } = resolveInn(setup, d, idx)
+      if (!inn) continue
+      const created = d.lead.created_at ?? 0
+      const prev = picked.get(inn)
+      if (!prev || created > prev.created) {
+        picked.set(inn, { deal: { id: d.lead.id, name: d.lead.name }, created })
+      }
+    }
+    const map = new Map<string, InnDeal>()
+    for (const [inn, v] of picked) map.set(inn, v.deal)
+    innDealCache = { at: Date.now(), map }
+    logger.info('inn→deal map built', { inns: map.size, deals: raws.length })
+    return map
+  })().finally(() => { innDealInflight = null })
+
+  return innDealInflight
+}
+
+/** Мгновенный доступ: отдаёт готовую карту или пустую, запуская загрузку в фоне. */
+export function getInnDealMapFast(): Map<string, InnDeal> {
+  if (innDealCache) return innDealCache.map
+  void getInnDealMap().catch(e => logger.warn('inn→deal map warm failed', e))
+  return new Map()
+}
+
 export const rewardsService = {
   /**
    * Проверка: успешные сделки, по которым в отчётах МегаФон нет начислений.

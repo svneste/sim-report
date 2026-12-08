@@ -348,6 +348,18 @@ function CohortGroup({ group, periods }: { group: Group; periods: number[] }) {
             <div className="flex items-center gap-2 text-[10.5px] text-zinc-400 dark:text-zinc-500">
               {innSuffix(c) && <span className="tabular-nums">ИНН {innSuffix(c)}</span>}
               <span className="text-zinc-300 dark:text-zinc-600">{c.contractId === '1' ? 'АСМ' : c.contractId === '2' ? 'B2B' : c.contractLabel}</span>
+              {c.deal && (
+                <a
+                  href={`https://melabs.amocrm.ru/leads/detail/${c.deal.id}`}
+                  target="_blank"
+                  rel="noreferrer"
+                  title={c.deal.name ?? undefined}
+                  className="text-indigo-500 dark:text-indigo-400 hover:underline"
+                  onClick={(e) => e.stopPropagation()}
+                >
+                  сделка #{c.deal.id}
+                </a>
+              )}
             </div>
           </td>
           {periods.map((p) => {

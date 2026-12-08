@@ -144,6 +144,8 @@ export interface CohortCompany {
   cohortApprox:   boolean              // true = по первому появлению (нет даты активации)
   totalReward:    number               // копейки, без НДС
   rewardByPeriod: Record<number, number> // период → копейки, без НДС
+  /** Сделка amoCRM, найденная по ИНН компании (если есть) */
+  deal?: { id: number; name: string | null } | null
 }
 
 export interface MegafonCohorts {

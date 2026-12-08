@@ -2,6 +2,7 @@ import * as XLSX from 'xlsx'
 import { db } from '../../db/client.js'
 import { megafonReportRows, megafonUploads } from '../../db/schema.js'
 import { logger } from '../../core/logger.js'
+import { getInnDealMapFast } from '../megafon-rewards/rewards.service.js'
 import { sql, eq, and, desc } from 'drizzle-orm'
 
 // ===================== XLSX PARSING =====================
@@ -912,11 +913,15 @@ export const megafonService = {
 
     const periods = Array.from(periodsSet).sort((a, b) => a - b)
 
+    // Привязка компаний к сделкам amoCRM по ИНН (карта кэшируется в rewards-модуле)
+    const innDeals = getInnDealMapFast()
+
     const companies = meta.map((m) => {
       const rewardByPeriod = rewardByKey.get(m.key) ?? {}
       const totalReward = Object.values(rewardByPeriod).reduce((s, v) => s + v, 0)
       // Месяц подключения: по дате регистрации; если её нет — по активации; иначе первый период
       const cohort = m.cohortReg ?? m.cohortAct ?? m.firstPeriod
+      const innDigits = (m.inn ?? '').replace(/\D/g, '')
       return {
         key: m.key,
         name: m.name,
@@ -927,6 +932,7 @@ export const megafonService = {
         cohortApprox: m.cohortReg == null, // нет даты регистрации → когорта приблизительна
         totalReward,
         rewardByPeriod,
+        deal: innDigits ? (innDeals.get(innDigits) ?? null) : null,
       }
     })
 
