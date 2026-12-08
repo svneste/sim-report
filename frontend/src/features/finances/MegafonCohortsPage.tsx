@@ -64,7 +64,7 @@ export function MegafonCohortsPage() {
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
   const [query, setQuery] = useState('')
-  const [contract, setContract] = useState<'all' | '1' | '2'>('all')
+  const [contract, setContract] = useState<'all' | '1' | '2' | '3'>('all')
   const [sortDir, setSortDir] = useState<SortDir>('desc')
   const [rewardsModal, setRewardsModal] = useState<'accrue' | 'pay' | 'check' | null>(null)
 
@@ -170,7 +170,7 @@ export function MegafonCohortsPage() {
       {rewardsModal === 'pay' && <PayRewardsModal onClose={() => setRewardsModal(null)} />}
       {rewardsModal === 'check' && <DealsCheckModal onClose={() => setRewardsModal(null)} />}
       <p className="text-[12px] text-zinc-400 dark:text-zinc-500 mb-5 leading-snug">
-        Месяц подключения — по дате регистрации. Показаны компании с регистрацией <b>с июня 2025</b>. Все суммы — вознаграждение <b>без НДС</b> (отчёты до 2026 пересчитаны −20% для сопоставимости).
+        Месяц подключения — по дате регистрации. Показаны компании с регистрацией <b>с июня 2025</b>. Все суммы — вознаграждение <b>без НДС</b> (отчёты до 2026 пересчитаны −20% для сопоставимости). По <b>Договору 3</b> — сумма <b>к выплате</b> (0, если за месяц начислено меньше 5 000 ₽).
       </p>
 
       {error && (
@@ -208,6 +208,7 @@ export function MegafonCohortsPage() {
                   { key: 'all' as const, label: 'Все договоры' },
                   { key: '1' as const, label: 'АСМ 2015' },
                   { key: '2' as const, label: 'B2B 2018' },
+                  { key: '3' as const, label: 'Договор 3' },
                 ]).map((opt, i) => (
                   <button
                     key={opt.key}
