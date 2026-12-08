@@ -265,8 +265,8 @@ export function MegafonCohortsPage() {
                 </thead>
                 <tbody>
                   {/* Общий итог по всем показанным компаниям — помесячно + всего */}
-                  <tr className="bg-zinc-100/80 dark:bg-zinc-800/60 border-b-2 border-zinc-300 dark:border-zinc-700">
-                    <td className="sticky left-0 z-10 bg-zinc-100/80 dark:bg-zinc-800/60 border-r border-zinc-200 dark:border-zinc-800 px-3 h-11 font-bold text-zinc-700 dark:text-zinc-200">
+                  <tr className="bg-zinc-100 dark:bg-zinc-800 border-b-2 border-zinc-300 dark:border-zinc-700">
+                    <td className="sticky left-0 z-20 bg-zinc-100 dark:bg-zinc-800 border-r border-zinc-200 dark:border-zinc-800 px-3 h-11 font-bold text-zinc-700 dark:text-zinc-200">
                       Итого по всем компаниям
                     </td>
                     {periods.map((p, i) => {
@@ -334,7 +334,7 @@ function CohortGroup({ group, periods }: { group: Group; periods: number[] }) {
     <>
       {/* Заголовок месяца подключения */}
       <tr className="bg-indigo-50/60 dark:bg-indigo-950/30">
-        <td className="sticky left-0 z-10 bg-indigo-50/60 dark:bg-indigo-950/30 border-y border-r border-zinc-200 dark:border-zinc-800 px-3 h-9">
+        <td className="sticky left-0 z-20 bg-indigo-50 dark:bg-indigo-950 border-y border-r border-zinc-200 dark:border-zinc-800 px-3 h-9">
           <div className="flex items-center gap-2">
             <span className="font-semibold text-indigo-700 dark:text-indigo-300">{periodFullLabel(group.cohort)}</span>
             <span className="text-[11px] text-zinc-400 dark:text-zinc-500">· {group.companies.length}</span>
