@@ -26,7 +26,10 @@ export interface MegafonReport {
     label: string
     subscribers: number
     chargesMonth: number
+    /** К выплате (0, если по договору 3 не пройден порог 5 000 ₽) */
     rewardMonth: number
+    /** Начислено по договору (для отображения «сколько не хватило») */
+    rewardAccrued?: number
   }>
   byPeriod: Array<{
     period: number

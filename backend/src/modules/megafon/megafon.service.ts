@@ -503,6 +503,9 @@ async function getNumberFlow(): Promise<Map<number, NumberFlow>> {
   return map
 }
 
+/** Вознаграждение «к выплате»: у договора 3 может быть 0, если не пройден порог 5 000 ₽. */
+const rewardPayableSql = sql<number>`coalesce(sum(coalesce(${megafonReportRows.rewardPayable}, ${megafonReportRows.rewardMonth})), 0)::float8`
+
 export const megafonService = {
   /** Загружает xlsx-файл: парсит и сохраняет строки в БД. */
   async upload(buffer: Buffer, filename: string) {
@@ -516,18 +519,18 @@ export const megafonService = {
     const period = rows[0].period
     const contractId = rows[0].contractId
 
-    // Договор 3: вознаграждение выплачивается только если за месяц его сумма >= 5 000 ₽.
-    // Иначе за этот месяц пишем 0 (начисления при этом сохраняются).
+    // Договор 3: вознаграждение к выплате — только если за месяц начислено >= 5 000 ₽.
+    // Саму начисленную сумму сохраняем (чтобы видеть, сколько не хватило до порога),
+    // а в reward_payable пишем 0 или начисленную сумму.
+    const monthReward = rows.reduce((sum, r) => sum + (r.rewardMonth ?? 0), 0)
+    const contract3Payable = contractId !== CONTRACT3_ID || monthReward >= CONTRACT3_MIN_REWARD_KOP
     if (contractId === CONTRACT3_ID) {
-      const monthReward = rows.reduce((sum, r) => sum + (r.rewardMonth ?? 0), 0)
-      if (monthReward < CONTRACT3_MIN_REWARD_KOP) {
-        for (const r of rows) r.rewardMonth = 0
-        logger.info(
-          `[megafon] договор 3, период ${period}: вознаграждение ${(monthReward / 100).toFixed(2)} ₽ ` +
-          `< ${(CONTRACT3_MIN_REWARD_KOP / 100).toFixed(0)} ₽ — к выплате 0`
-        )
-      }
+      logger.info(
+        `[megafon] договор 3, период ${period}: начислено ${(monthReward / 100).toFixed(2)} ₽, ` +
+        `к выплате ${contract3Payable ? (monthReward / 100).toFixed(2) + ' ₽' : '0 ₽ (порог 5 000 ₽ не пройден)'}`
+      )
     }
+    const payableFor = (v: number | null) => (contract3Payable ? (v ?? 0) : 0)
 
     // Удаляем старые данные за этот период + контракт (перезагрузка)
     if (contractId) {
@@ -564,6 +567,7 @@ export const megafonService = {
           rewardPrev:       r.rewardPrev,
           rewardRate:       r.rewardRate,
           rewardMonth:      r.rewardMonth,
+          rewardPayable:    payableFor(r.rewardMonth),
         }))
       )
       inserted += chunk.length
@@ -655,6 +659,10 @@ export const megafonService = {
     // начислениями), из-за чего count(*) завышал базу на ~35%.
     const numberExpr = sql`nullif(coalesce(nullif(${megafonReportRows.phoneCurrent}, ''), nullif(${megafonReportRows.phoneActivation}, '')), '')`
 
+    // «К выплате»: у договора 3 может быть 0 при недоборе порога, у остальных = начислено
+    const rewardPayableExpr = sql<number>`coalesce(sum(coalesce(${megafonReportRows.rewardPayable}, ${megafonReportRows.rewardMonth})), 0)::float8`
+    const rewardAccruedExpr = sql<number>`coalesce(sum(${megafonReportRows.rewardMonth}), 0)::float8`
+
     // Подсчёт подключений за период: registration_date попадает в месяц period
     const activatedExpr = sql<number>`(count(distinct ${numberExpr}) FILTER (WHERE
       extract(year from ${megafonReportRows.registrationDate})::int * 100
@@ -684,12 +692,12 @@ export const megafonService = {
         subscribers: subscribersExpr,
         activated: activatedExpr,
         chargesMonth: sql<number>`coalesce(sum(${megafonReportRows.chargesMonth}), 0)::float8`,
-        rewardMonth: sql<number>`coalesce(sum(${megafonReportRows.rewardMonth}), 0)::float8`,
+        rewardMonth: rewardPayableExpr,
       })
       .from(megafonReportRows)
       .where(where)
       .groupBy(megafonReportRows.segment)
-      .orderBy(sql`sum(${megafonReportRows.rewardMonth}) desc nulls last`)
+      .orderBy(sql`coalesce(sum(coalesce(${megafonReportRows.rewardPayable}, ${megafonReportRows.rewardMonth})), 0) desc nulls last`)
 
     // По контрагентам (агентам)
     const byAgent = await db
@@ -698,13 +706,13 @@ export const megafonService = {
         subscribers: subscribersExpr,
         activated: activatedExpr,
         chargesMonth: sql<number>`coalesce(sum(${megafonReportRows.chargesMonth}), 0)::float8`,
-        rewardMonth: sql<number>`coalesce(sum(${megafonReportRows.rewardMonth}), 0)::float8`,
+        rewardMonth: rewardPayableExpr,
         rewardRates: sql<string>`string_agg(distinct ${megafonReportRows.rewardRate}::text, ', ' order by ${megafonReportRows.rewardRate}::text)`,
       })
       .from(megafonReportRows)
       .where(where)
       .groupBy(megafonReportRows.agent)
-      .orderBy(sql`sum(${megafonReportRows.rewardMonth}) desc nulls last`)
+      .orderBy(sql`coalesce(sum(coalesce(${megafonReportRows.rewardPayable}, ${megafonReportRows.rewardMonth})), 0) desc nulls last`)
 
     // По периодам (помесячная динамика)
     const byPeriod = await db
@@ -713,7 +721,7 @@ export const megafonService = {
         subscribers: sql<number>`count(distinct ${numberExpr})::int`,
         activated: activatedExpr,
         chargesMonth: sql<number>`coalesce(sum(${megafonReportRows.chargesMonth}), 0)::float8`,
-        rewardMonth: sql<number>`coalesce(sum(${megafonReportRows.rewardMonth}), 0)::float8`,
+        rewardMonth: rewardPayableExpr,
       })
       .from(megafonReportRows)
       .groupBy(megafonReportRows.period)
@@ -725,7 +733,8 @@ export const megafonService = {
         contractId: megafonReportRows.contractId,
         subscribers: subscribersExpr,
         chargesMonth: sql<number>`coalesce(sum(${megafonReportRows.chargesMonth}), 0)::float8`,
-        rewardMonth: sql<number>`coalesce(sum(${megafonReportRows.rewardMonth}), 0)::float8`,
+        rewardMonth: rewardPayableExpr,
+        rewardAccrued: rewardAccruedExpr,
       })
       .from(megafonReportRows)
       .where(where)
@@ -738,6 +747,7 @@ export const megafonService = {
       subscribers: Number(r.subscribers),
       chargesMonth: Number(r.chargesMonth),
       rewardMonth: Number(r.rewardMonth),
+      rewardAccrued: Number(r.rewardAccrued),
     }))
 
     // Итого
@@ -746,7 +756,7 @@ export const megafonService = {
         subscribers: subscribersExpr,
         activated: activatedExpr,
         chargesMonth: sql<number>`coalesce(sum(${megafonReportRows.chargesMonth}), 0)::float8`,
-        rewardMonth: sql<number>`coalesce(sum(${megafonReportRows.rewardMonth}), 0)::float8`,
+        rewardMonth: rewardPayableExpr,
       })
       .from(megafonReportRows)
       .where(where)
@@ -793,7 +803,7 @@ export const megafonService = {
         period: megafonReportRows.period,
         contractId: megafonReportRows.contractId,
         chargesMonth: sql<number>`coalesce(sum(${megafonReportRows.chargesMonth}), 0)::float8`,
-        rewardMonth: sql<number>`coalesce(sum(${megafonReportRows.rewardMonth}), 0)::float8`,
+        rewardMonth: rewardPayableSql,
       })
       .from(megafonReportRows)
       .groupBy(megafonReportRows.period, megafonReportRows.contractId)
@@ -853,7 +863,7 @@ export const megafonService = {
       .select({
         key: keyExpr,
         period: megafonReportRows.period,
-        reward: sql<number>`coalesce(sum(${megafonReportRows.rewardMonth}), 0)::float8`,
+        reward: rewardPayableSql,
       })
       .from(megafonReportRows)
       .where(notNullKey)

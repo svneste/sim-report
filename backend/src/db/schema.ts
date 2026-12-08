@@ -142,7 +142,8 @@ export const megafonReportRows = pgTable('megafon_report_rows', {
   chargesMonth:    integer('charges_month'),                 // Начисления за отчётный месяц
   rewardPrev:      integer('reward_prev'),                   // Вознаграждение за пред. периоды
   rewardRate:      integer('reward_rate'),                   // Ставка % (целое, напр. 15)
-  rewardMonth:     integer('reward_month'),                  // Вознаграждение за месяц (копейки)
+  rewardMonth:     integer('reward_month'),                  // Вознаграждение за месяц, начислено (копейки)
+  rewardPayable:   integer('reward_payable'),                // К выплате (0, если не пройден порог по договору 3)
   uploadedAt:      timestamp('uploaded_at', { withTimezone: true }).defaultNow().notNull(),
 }, (t) => ({
   periodIdx:  index('mfr_period_idx').on(t.period),

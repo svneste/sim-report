@@ -313,7 +313,9 @@ export function FinancesMegafonPage() {
                     </thead>
                     <tbody>
                       {report.byContract.map(c => {
-                        const rate = c.chargesMonth > 0 ? (c.rewardMonth / c.chargesMonth) * 100 : null
+                        const accrued = c.rewardAccrued ?? c.rewardMonth
+                        const shortfall = c.rewardMonth < accrued ? Math.max(0, 500000 - accrued) : 0
+                        const rate = c.chargesMonth > 0 ? (accrued / c.chargesMonth) * 100 : null
                         return (
                           <tr key={c.contractId} className="border-b border-zinc-200 dark:border-zinc-800 hover:bg-zinc-50 dark:hover:bg-zinc-800/40 group">
                             <td className="sticky left-0 z-10 bg-white dark:bg-zinc-900 group-hover:bg-zinc-50 dark:group-hover:bg-zinc-800/40 border-r border-zinc-200 dark:border-zinc-800 px-4">
@@ -335,8 +337,15 @@ export function FinancesMegafonPage() {
                               </div>
                             </td>
                             <td className="border-l border-zinc-200 dark:border-zinc-800 px-4 text-right">
-                              <div className="h-[36px] flex items-center justify-end text-[12px] font-semibold text-emerald-700 dark:text-emerald-300">
-                                {fmt(c.rewardMonth)}
+                              <div className="min-h-[36px] py-1 flex flex-col items-end justify-center gap-0.5">
+                                <span className="text-[12px] font-semibold text-emerald-700 dark:text-emerald-300">
+                                  {fmt(c.rewardMonth)}
+                                </span>
+                                {shortfall > 0 && (
+                                  <span className="text-[10px] leading-tight text-zinc-400 dark:text-zinc-500 whitespace-nowrap">
+                                    начислено {fmt(accrued)} · до 5 000 ₽ не хватило {fmt(shortfall)}
+                                  </span>
+                                )}
                               </div>
                             </td>
                             <td className="border-l border-zinc-200 dark:border-zinc-800 px-4 text-right">
