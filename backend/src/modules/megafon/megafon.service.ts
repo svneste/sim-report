@@ -340,7 +340,9 @@ function parseContract3Workbook(wb: XLSX.WorkBook): ParsedRow[] {
         contractId: CONTRACT3_ID,
         clientName,
         clientInn,
-        segment: null,
+        // Сегмента в отчёте договора 3 нет; помечаем строки договором, чтобы
+        // в таблице «По сегментам» они не смешивались с «Не указан».
+        segment: 'Договор 3',
         phoneActivation: number,
         phoneCurrent: number,
         subscriberId: number,
