@@ -127,6 +127,16 @@ export const amocrm = {
     yield* paginate<AmoLead>(`/api/v4/leads?${params.toString()}`, 'leads')
   },
 
+  /** Поиск сделок по строке (amoCRM ищет по названию, полям, компаниям). */
+  async searchLeads(query: string, limit = 50): Promise<AmoLead[]> {
+    const params = new URLSearchParams()
+    params.set('with',  'companies')
+    params.set('limit', String(limit))
+    params.set('query', query)
+    const res = await request<{ _embedded?: { leads?: AmoLead[] } }>(`/api/v4/leads?${params.toString()}`)
+    return res?._embedded?.leads ?? []
+  },
+
   async pipelines(): Promise<AmoPipeline[]> {
     const env = await request<{ _embedded?: { pipelines?: AmoPipeline[] } }>('/api/v4/leads/pipelines')
     return env?._embedded?.pipelines ?? []

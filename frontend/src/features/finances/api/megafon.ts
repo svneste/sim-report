@@ -145,7 +145,7 @@ export interface CohortCompany {
   totalReward:    number               // копейки, без НДС
   rewardByPeriod: Record<number, number> // период → копейки, без НДС
   /** Сделка amoCRM, найденная по ИНН компании (если есть) */
-  deal?: { id: number; name: string | null } | null
+  deal?: { id: number; name: string | null; statusId: number; status: 'won' | 'lost' | 'active' } | null
 }
 
 export interface MegafonCohorts {

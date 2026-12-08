@@ -71,6 +71,13 @@
       "when": 1796500000000,
       "tag": "0009_megafon_reward_payable",
       "breakpoints": true
+    },
+    {
+      "idx": 10,
+      "version": "7",
+      "when": 1796600000000,
+      "tag": "0010_inn_deals",
+      "breakpoints": true
     }
   ]
 }

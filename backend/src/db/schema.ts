@@ -24,6 +24,20 @@ export const amocrmTokens = pgTable('amocrm_tokens', {
 })
 
 /**
+ * Привязка «ИНН клиента → сделка amoCRM» (последняя релевантная).
+ * Заполняется фоновым процессом поиска сделок по ИНН; используется в
+ * отчёте «Компании по месяцам», чтобы показать ссылку на сделку и её статус.
+ */
+export const innDeals = pgTable('inn_deals', {
+  inn:       text('inn').primaryKey(),
+  dealId:    bigint('deal_id', { mode: 'number' }).notNull(),
+  dealName:  text('deal_name'),
+  statusId:  integer('status_id').notNull(),
+  status:    text('status').notNull(),          // 'won' | 'lost' | 'active'
+  updatedAt: timestamp('updated_at', { withTimezone: true }).defaultNow().notNull(),
+})
+
+/**
  * Сотрудники amoCRM (responsible_user_id у сделок).
  */
 export const amocrmUsers = pgTable('amocrm_users', {

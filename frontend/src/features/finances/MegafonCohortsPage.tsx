@@ -353,8 +353,14 @@ function CohortGroup({ group, periods }: { group: Group; periods: number[] }) {
                   href={`https://melabs.amocrm.ru/leads/detail/${c.deal.id}`}
                   target="_blank"
                   rel="noreferrer"
-                  title={c.deal.name ?? undefined}
-                  className="text-indigo-500 dark:text-indigo-400 hover:underline"
+                  title={`${c.deal.status === 'won' ? 'Успешно реализовано' : c.deal.status === 'lost' ? 'Закрыто и не реализовано' : 'В работе'}${c.deal.name ? ` · ${c.deal.name}` : ''}`}
+                  className={`hover:underline ${
+                    c.deal.status === 'won'
+                      ? 'text-emerald-600 dark:text-emerald-400'
+                      : c.deal.status === 'lost'
+                        ? 'text-zinc-400 dark:text-zinc-500'
+                        : 'text-amber-500 dark:text-amber-400'
+                  }`}
                   onClick={(e) => e.stopPropagation()}
                 >
                   сделка #{c.deal.id}
