@@ -804,13 +804,14 @@ export const megafonService = {
         contractId: megafonReportRows.contractId,
         chargesMonth: sql<number>`coalesce(sum(${megafonReportRows.chargesMonth}), 0)::float8`,
         rewardMonth: rewardPayableSql,
+        rewardAccrued: sql<number>`coalesce(sum(${megafonReportRows.rewardMonth}), 0)::float8`,
       })
       .from(megafonReportRows)
       .groupBy(megafonReportRows.period, megafonReportRows.contractId)
       .orderBy(megafonReportRows.period)
 
     // 2. Агрегируем по периоду + ключу договора
-    const grouped = new Map<string, { period: number; key: string; chargesMonth: number; rewardMonth: number }>()
+    const grouped = new Map<string, { period: number; key: string; chargesMonth: number; rewardMonth: number; rewardAccrued: number }>()
     const keysInData = new Set<string>()
     for (const r of rawRows) {
       const key = r.contractId ?? 'unknown'
@@ -820,8 +821,14 @@ export const megafonService = {
       if (existing) {
         existing.chargesMonth += r.chargesMonth
         existing.rewardMonth += r.rewardMonth
+        existing.rewardAccrued += r.rewardAccrued
       } else {
-        grouped.set(mapKey, { period: r.period, key, chargesMonth: r.chargesMonth, rewardMonth: r.rewardMonth })
+        grouped.set(mapKey, {
+          period: r.period, key,
+          chargesMonth: r.chargesMonth,
+          rewardMonth: r.rewardMonth,
+          rewardAccrued: r.rewardAccrued,
+        })
       }
     }
 

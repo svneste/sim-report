@@ -98,11 +98,12 @@ interface Delta {
 }
 
 /** Ячейка таблицы: значение + изменение (₽ и %) под ним. */
-function ValueDeltaCell({ value, delta, hero, strong }: {
+function ValueDeltaCell({ value, delta, hero, strong, note }: {
   value: number
   delta?: Delta
   hero?: boolean    // «Итого» — зелёный жирный
   strong?: boolean  // строка «Итого» снизу — жирный, обычный цвет
+  note?: string     // серая подпись (начислено / не хватило до порога)
 }) {
   const valueCls = hero
     ? 'font-bold text-emerald-600 dark:text-emerald-400'
@@ -163,19 +164,21 @@ export function MegafonDynamicsPage() {
   // Агрегаты по периодам + список годов, за которые есть данные.
   const { byPeriod, contractKeys, years } = useMemo(() => {
     const empty = {
-      byPeriod: new Map<number, { total: number; contracts: Record<string, number> }>(),
+      byPeriod: new Map<number, { total: number; contracts: Record<string, number>; accrued: Record<string, number> }>(),
       contractKeys: [] as MegafonDynamics['contracts'],
       years: [] as number[],
     }
     if (!data) return empty
 
     const keys = data.contracts
-    const byPeriod = new Map<number, { total: number; contracts: Record<string, number> }>()
+    const byPeriod = new Map<number, { total: number; contracts: Record<string, number>; accrued: Record<string, number> }>()
     for (const row of data.rows) {
       let e = byPeriod.get(row.period)
-      if (!e) { e = { total: 0, contracts: {} }; byPeriod.set(row.period, e) }
+      if (!e) { e = { total: 0, contracts: {}, accrued: {} }; byPeriod.set(row.period, e) }
       const reward = row.rewardMonth / 100 // копейки → рубли
+      const accrued = (row.rewardAccrued ?? row.rewardMonth) / 100
       e.contracts[row.key] = (e.contracts[row.key] ?? 0) + reward
+      e.accrued[row.key] = (e.accrued[row.key] ?? 0) + accrued
       e.total += reward
     }
 
@@ -213,6 +216,7 @@ export function MegafonDynamicsPage() {
       }
       for (const k of contractKeys) {
         row[`contract_${k.key}`] = e ? (e.contracts[k.key] ?? 0) : null
+        row[`accrued_${k.key}`] = e ? (e.accrued[k.key] ?? 0) : null
       }
       rows.push(row)
     }
@@ -629,11 +633,22 @@ export function MegafonDynamicsPage() {
                             {row.fullLabel}
                           </div>
                         </td>
-                        {contractKeys.map(k => (
-                          <td key={k.key} className="border-l border-zinc-200 dark:border-zinc-800 px-4 text-right align-middle">
-                            <ValueDeltaCell value={Number(row[`contract_${k.key}`] ?? 0)} delta={deltas[`contract_${k.key}`]} />
-                          </td>
-                        ))}
+                        {contractKeys.map(k => {
+                          const payable = Number(row[`contract_${k.key}`] ?? 0)
+                          const accrued = Number(row[`accrued_${k.key}`] ?? 0)
+                          const note = k.key === '3' && accrued > payable + 0.5
+                            ? `начислено ${fmtRub(accrued)}${accrued < 5000 ? ` · не хватило ${fmtRub(5000 - accrued)}` : ''}`
+                            : undefined
+                          return (
+                            <td key={k.key} className="border-l border-zinc-200 dark:border-zinc-800 px-4 text-right align-middle">
+                              <ValueDeltaCell
+                                value={payable}
+                                delta={deltas[`contract_${k.key}`]}
+                                note={note}
+                              />
+                            </td>
+                          )
+                        })}
                         <td className="border-l border-zinc-200 dark:border-zinc-800 px-4 text-right align-middle">
                           <ValueDeltaCell value={row.total as number} delta={deltas.total} hero />
                         </td>

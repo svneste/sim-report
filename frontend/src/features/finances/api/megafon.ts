@@ -108,7 +108,10 @@ export interface DynamicsRow {
   period: number
   key: string
   chargesMonth: number
+  /** К выплате (0, если по договору 3 не пройден порог 5 000 ₽) */
   rewardMonth: number
+  /** Начислено по договору за месяц */
+  rewardAccrued?: number
 }
 
 export interface ContractInfo {
